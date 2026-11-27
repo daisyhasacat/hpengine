@@ -186,20 +186,36 @@ namespace HP1.UEScript
         // The pad's keys are the EInputKey Joy* family (Joy1-16, JoyX..JoyV, JoyPov*); no other key name starts with "Joy".
         internal static bool IsPadKey(string key) => key is not null && key.StartsWith("Joy", StringComparison.OrdinalIgnoreCase);
         public const string GamepadDefaultsKey = "GamepadDefaults", GamepadLookSpeedKey = "GamepadLookSpeed",
-            GamepadBindingsSavedKey = "GamepadBindingsSaved";
+            GamepadBindingsSavedKey = "GamepadBindingsSaved", GamepadCastLookSpeedKey = "GamepadCastLookSpeed",
+            GamepadCastLookCurveKey = "GamepadCastLookCurve";
         // HP1: full tilt hits harry's turn cap (baseHarry turnRate 1000 after PlayerMove's 0.24) from Sensitivity 2.4 up: 176
         // deg/s standing, 132 moving (UpdateRotation 32 / 24 x DeltaTime x aTurn); HP1_PROBE_PADTURN measures it. HP2 has no
         // such cap and turns linearly (2.97 deg/s per unit at Sensitivity 3; HP2_BOOT_PADTURN): 72 -> 214 deg/s.
         static float DefaultLookSpeed => UEGameProfile.Current.Game == UEEdition.Game.HP2 ? 72f : 24f;
         // The menu cursor: 8 px per 1/60 s at the default (the 2026-11-13 speed) in both games.
         static float MenuLookFraction => 8f / DefaultLookSpeed;
+        // NOT ORIGINAL (2026-11-27, iOS port: spell lessons on a pad). HP1's spell lesson (SpellLearnTrigger, state Draw)
+        // moves the wand by the mouse (SmoothMouseX/Y x 30) and by the arrow keys (aSideMove/aForMove x 20) while Cast
+        // (bAltFire) is held, and judges the trace against the pattern with fAccuracy 0.03 of the field. At GamepadLookSpeed
+        // the right stick moved the wand 0.0405 of the field per tick at full tilt (the field in 0.4 s), too fast to follow
+        // the pattern; the left stick is the arrow keys' path, digital in 8 directions. So while Cast is held the right
+        // stick is a slow analog cursor: half the arrow keys' wand speed (1/64 of the field per tick sideways), 1/128 per
+        // tick at full tilt: 24 x (1/128) / 0.0405 = 4.63 px per 1/60 s at the shipped MouseSensitivity (both rates measured
+        // with --window-script on Lev_Tut1's SpellLearnTrigger0; hpengine/tests/gamepad_trace_check.sh). "Much slower and
+        // more precise", "as a mouse" (the iOS port's player, 2026-11-27). The lesson's DrawTime stays 12 s past level 1
+        // (its 0.75 cut needs SpellLevel > 0), and Flipendo's path takes about 7 s at this speed. In play it only slows
+        // aiming while Cast is held. HP2's lessons are key sequences (bSpellLesson*), so HP2 keeps GamepadLookSpeed.
+        static float DefaultCastLookSpeed => 4.63f;
+        // While Cast is held the stick's tilt past the round dead zone is raised to this power before scaling. 1 = linear,
+        // as a mouse: speed in proportion to the push (a cube made half tilt 5% and felt dead, 2026-11-27).
+        static float DefaultCastLookCurve => 1f;
 
         // The console's UWindow (menu) is up; a test seam for the menu layout without running the menu script.
         internal static Func<UEObject, bool> MenuActive = c => c is not null && UEInterpreter.ToBool(c.GetProp("bUWindowActive"));
 
         GamepadRead _gamepad;
         bool _padRead;   // this poll's read; _padConnected follows it at the end of UpdateInput
-        float _lookSpeed;
+        float _lookSpeed, _castLookSpeed, _castLookCurve;
         readonly HashSet<string> _padVirtualDown = new(UEPropNameComparer.Instance);
         // What a held South/East/Start produces, chosen when the button went down ("" = its Joy slot), so opening or
         // closing a menu while it is held does not turn one press into another key.
@@ -229,6 +245,12 @@ namespace HP1.UEScript
                 StringComparison.OrdinalIgnoreCase);
             string raw = config.Get(UEConfig.ScopeSystem, UEConfig.HPEngineSection, GamepadLookSpeedKey);
             _lookSpeed = raw is null ? DefaultLookSpeed : UEValue.LeadingAtof(raw);
+            string castRaw = config.Get(UEConfig.ScopeSystem, UEConfig.HPEngineSection, GamepadCastLookSpeedKey);
+            _castLookSpeed = UEGameProfile.Current.Game == UEEdition.Game.HP2 ? _lookSpeed
+                : castRaw is null ? DefaultCastLookSpeed : UEValue.LeadingAtof(castRaw);
+            string curveRaw = config.Get(UEConfig.ScopeSystem, UEConfig.HPEngineSection, GamepadCastLookCurveKey);
+            _castLookCurve = UEGameProfile.Current.Game == UEEdition.Game.HP2 ? 1f
+                : curveRaw is null ? DefaultCastLookCurve : UEValue.LeadingAtof(curveRaw);
         }
 
         // PlayerPawn.ResetKeyboard (see UEGameEngineNatives 544): the original ResetConfig(Input) — the shipped
@@ -338,9 +360,24 @@ namespace HP1.UEScript
             Virtual(interp, console, pawn, "Space", 32, Latched("Space"));
 
             IReadOnlyList<string> names = KeyNamesByIndex();
-            float look = (menu ? _lookSpeed * MenuLookFraction * MenuCursorSensitivity(pawn) : _lookSpeed) * 60f * _pollDelta;
+            // Cast held (the player's bAltFire, whichever key or button sets it): the tracing speed (DefaultCastLookSpeed).
+            bool casting = !menu && pawn?.GetProp("bAltFire") is { } altFire && UEInterpreter.AsFloat(altFire) != 0f;
+            float look = (menu ? _lookSpeed * MenuLookFraction * MenuCursorSensitivity(pawn) : casting ? _castLookSpeed : _lookSpeed)
+                * 60f * _pollDelta;
             float mx = JoystickAxis((uint)(g.RightX + 32768), look, true);
             float my = JoystickAxis((uint)(g.RightY + 32768), -look, true);   // mouse Y: up = +
+            if (casting)
+            {
+                // Tracing: the stick as one vector, so every direction is kept (per axis, the dead zone zeroed a small
+                // off-axis component and the curve shrank it further, snapping the wand to the axes). A circular dead zone of
+                // the WinDrv size (0.2, rescaled to 0..1 past it as JoystickAxis does), the tilt raised to GamepadCastLookCurve
+                // (DefaultCastLookCurve), the direction unchanged.
+                float sx = g.RightX / 32768f, sy = g.RightY / 32768f, r = MathF.Sqrt(sx * sx + sy * sy);
+                float tilt = Math.Clamp((r - 0.2f) * 1.25f, 0f, 1f);
+                float speed = r > 0f ? MathF.Pow(tilt, _castLookCurve) * look / r : 0f;
+                mx = sx * speed;
+                my = -sy * speed;   // mouse Y: up = +
+            }
             if (mx != 0f) InputEvent(interp, console, pawn, names[0xe4], InputAction.Axis, mx);
             if (my != 0f) InputEvent(interp, console, pawn, names[0xe5], InputAction.Axis, my);
             // D-pad in a menu: snap the cursor to a control (UEInput.MenuNav.cs); the POV below is reported unchanged.

@@ -45,6 +45,8 @@ Optional keys in the `[HPEngine]` section of `<game folder>/HPEngineData/Default
 | `SmoothMotion` | `True` | `False`: no interpolated frames between game ticks, one frame per tick |
 | `Anisotropy` | `16` | anisotropic texture filtering, `0` or `1` turns it off |
 | `GamepadLookSpeed` | `24` (HP2 `72`) | right stick speed at full tilt, pixels per 1/60 s (camera; the menu cursor moves 8 at the default), before the Sensitivity slider |
+| `GamepadCastLookSpeed` | `4.63` (HP1 only) | right stick speed at full tilt while Cast is held, same unit: the spell-lesson wand then moves at half the arrow keys' tracing speed |
+| `GamepadCastLookCurve` | `1` (HP1 only) | while Cast is held the right stick works in every direction (a round dead zone), and its tilt is raised to this power: `1` linear like a mouse, higher is finer at small tilts and faster near full tilt |
 | `GamepadDefaults` | `True` | `False`: no default gamepad bindings, only the ones you bind |
 
 Linux: the game prefers X11 (XWayland) to native Wayland; set the environment variable `SDL_VIDEO_DRIVER=wayland` to

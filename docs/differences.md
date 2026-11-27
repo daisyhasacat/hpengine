@@ -57,6 +57,9 @@ not have.
   replaces the default. The d-pad has no default action in the game. HP2: A is Jump and the broom action, the left stick
   carries HP2's arrow-key commands (spell lessons included), Back opens the map, B skips a cut-scene, and the d-pad picks
   the duel spell (Left Rictusempra, Down Mimblewimble, Right Expelliarmus; Up drinks Wiggenweld and, in a duel, cycles the spell).
+- Gamepad, HP1: while Cast is held the right stick turns slower (`GamepadCastLookSpeed`), so a spell lesson's pattern can
+  be traced with it like a slow mouse in any direction: at full tilt the wand moves at half the arrow keys' tracing speed
+  instead of crossing the field in 0.4 s.
 - Gamepad: while a gamepad is in use the Controls page lists its buttons and left-stick directions (defaults
   included) under the connected controller type's names ("Pad A", "Pad Cross", "D-pad Up") and rebinds them like keys;
   with keyboard and mouse it is the original page. HP2 shows the pad view; rebinding on HP2's Controls page is not
