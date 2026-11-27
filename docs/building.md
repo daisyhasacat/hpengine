@@ -57,7 +57,7 @@ argument (Edit Scheme > Run > Arguments) to start in a level instead of the star
 `--finish-cutscenes` and `--causeevent SpellLearnTrigger` arguments, with `--map Lev_Tut1`, start the Flipendo lesson at
 once in the classroom: the first ends the cutscenes playing at load (Dumbledore's) through their own `FinishPlaying`, the
 second fires the lesson's trigger. `--auto-pass-lessons` (also in the scheme) makes every spell-lesson attempt score
-1.0, so a lesson passes without tracing (wait for the time limit or tap Cast). `--level-select` (also in the scheme) shows the shipped
+1.0, so a lesson passes without tracing (wait for the time limit or tap Cast). On this dev branch the level select is on by default (`--no-level-select` hides it): it shows the shipped
 debug Level Select (chapters 1-5 and their levels) on the title page and as a "Level Select" button at the top left of the
 in-game book, with three save states below the chapter list (Save 1-3 / Load 1-3: `SaveGame 91`-`93`). The iOS Simulator builds and installs, but its GPU
 (Metal family Apple2) is below what SDL_GPU needs, so the game draws nothing there.

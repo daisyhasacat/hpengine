@@ -73,7 +73,8 @@ namespace HPEngine
                     case "--key": var kp = args[++i].Split(':'); keys.Add((int.Parse(kp[0]), kp[1])); break;
                     case "--open-book-at": var ob = args[++i]; int obi = ob.IndexOf(':'); books.Add((int.Parse(ob[..obi]), ob[(obi + 1)..])); break;   // <post tick>:<page>, FEBook.OpenBook(page) (UEGameEngine.OpenBookProbe)
                     case "--post": post = int.Parse(args[++i]); break;   // ticks after --console (snapshot after loading a save etc.)
-                    case "--level-select": HP1.UEScript.UEPortScriptOverrides.LevelSelect = true; break;   // test: the shipped debug Level Select + save states (UEPortScriptOverrides)
+                    case "--level-select": HP1.UEScript.UEPortScriptOverrides.LevelSelect = true; break;   // test: the shipped debug Level Select + save states (UEPortScriptOverrides); on by default
+                    case "--no-level-select": HP1.UEScript.UEPortScriptOverrides.LevelSelect = false; break;
                     case "--auto-pass-lessons": HP1.UEScript.UELevelRuntime.AutoPassLessons = true; break;   // test: every spell-lesson attempt scores 1.0 (UELevelRuntime.CompareGestureNative)
                     case "--finish-cutscenes": finishCutscenes = true; break;   // test: playing cutscenes FinishPlaying() before --causeevent (UEGameEngine.FinishCutscenesProbe)
                     case "--causeevent": causeEvents.Add(args[++i]); break;   // snapshot: Trigger(player, player) on actors with that Tag after --console (UEGameEngine.CauseEventProbe)

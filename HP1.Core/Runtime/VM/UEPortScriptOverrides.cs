@@ -152,7 +152,7 @@ namespace HP1.UEScript
 
         static (string Class, string Function, Handler Body)[] Table => UEGameProfile.Current.Overrides;
 
-        // TEST OPTION, NOT ORIGINAL, off unless asked (HPEngine --level-select, 2026-11-27). The shipped developer level
+        // TEST OPTION, NOT ORIGINAL; ON by default on this local dev branch (2026-11-27), --no-level-select turns it off. The shipped developer level
         // select (FEMainPage.LevSelectButton -> FELevSelectPage: chapters 1-5 and their levels, started through slot 9) is
         // shown by FEMainPage.BeforePaint only while HPConsole.bDebugMode is set, which the port never sets (D-77). With
         // the option the button is shown after the shipped body; the page itself is the shipped one. Below its chapter
@@ -161,7 +161,7 @@ namespace HP1.UEScript
         // FELoadPage.SelectFile does (bInHubFlow, `open saveN.usa`, ShowTabs, bGamePlaying, CloseBook). The shipped
         // button is on the title page only; in a running game the book opens on FEReportPage, so a "Level Select" text
         // button is added there too (top left), opening the same page (FEBook.ChangePageNamed "levselect").
-        public static bool LevelSelect;
+        public static bool LevelSelect = true;
         const int FirstStateSlot = 91, StateCount = 3, DE_Click = 2;
         static readonly System.Runtime.CompilerServices.ConditionalWeakTable<UEObject, Tuple<bool, int>> StateButtons = new();
         static readonly System.Runtime.CompilerServices.ConditionalWeakTable<UEObject, object> LevelSelectButtons = new();
