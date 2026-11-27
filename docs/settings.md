@@ -4,7 +4,7 @@
   move, Ctrl jumps, Alt or the left mouse button casts, Enter toggles look mode, Escape opens the menu). Rebind keys in
   **Options → Controls**.
 - **Alt+Enter** toggles fullscreen.
-- **Backtick** (`` ` ``) toggles between normal speed and 4× fast-forward. On iPad, use a hardware keyboard.
+- **Backtick** (`` ` ``) cycles the game speed: normal, 4×, 12×, back to normal. On iPad, use a hardware keyboard.
 - **Options → Video → Display Mode** (in place of Color Depth; not original): Fullscreen or Windowed.
 - **Gamepad** (not original: the 2001 game has no gamepad bindings). Any standard controller works, also plugged in
   while the game runs. Defaults:

@@ -1518,13 +1518,13 @@ namespace HPEngine
                             continue;
                         }
                         if (type == SDL_EventType.SDL_EVENT_KEY_UP && e.key.scancode == SDL_Scancode.SDL_SCANCODE_F12) continue;
-                        // NOT ORIGINAL: backtick toggles fast-forward and is reserved by the window.
+                        // NOT ORIGINAL: backtick cycles the game speed 1x -> 4x -> 12x -> 1x and is reserved by the window.
                         if ((type == SDL_EventType.SDL_EVENT_KEY_DOWN || type == SDL_EventType.SDL_EVENT_KEY_UP)
                             && e.key.scancode == SDL_Scancode.SDL_SCANCODE_GRAVE)
                         {
                             if (type == SDL_EventType.SDL_EVENT_KEY_DOWN && !e.key.repeat)
                             {
-                                gameSpeed = gameSpeed == 1f ? 4f : 1f;
+                                gameSpeed = gameSpeed == 1f ? 4f : gameSpeed == 4f ? 12f : 1f;   // 1x -> 4x -> 12x -> 1x
                                 Console.WriteLine($"[Speed] {gameSpeed}x");
                             }
                             continue;

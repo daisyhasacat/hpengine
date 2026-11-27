@@ -6,7 +6,7 @@ HP2) unless a bullet says otherwise; a bullet marked *HP1 only* fixes something 
 not have.
 
 **Controls**
-- Backtick toggles 4× fast-forward in the windowed game loop. Each session starts at normal speed.
+- Backtick cycles the windowed game loop through normal, 4× and 12× speed. Each session starts at normal speed.
 
 **Picture**
 - Widescreen without stretching: the 3D world is Hor+ (wider view on wide screens); menus, loading screens and 2D
