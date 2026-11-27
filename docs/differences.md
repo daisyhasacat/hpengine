@@ -5,6 +5,9 @@ not original behaviour. They apply to both games (Harry Potter and the Philosoph
 HP2) unless a bullet says otherwise; a bullet marked *HP1 only* fixes something HP2's own code already does right or does
 not have.
 
+**Controls**
+- Backtick toggles 4× fast-forward in the windowed game loop. Each session starts at normal speed.
+
 **Picture**
 - Widescreen without stretching: the 3D world is Hor+ (wider view on wide screens); menus, loading screens and 2D
   pictures keep 4:3 with black side bars. Interface size is an integer multiple of 480p, so text stays sharp.

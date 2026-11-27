@@ -1348,6 +1348,7 @@ namespace HPEngine
             double last = 0, lastRender = 0, acc = 0, core = 0, rend = 0; int frames = 0, ticks = 0; bool tickedSinceDraw = false;
             string pendingShot = null; int shotScan = 0;   // window script `shot`
             string spotRequest = null; int spotScan = 0;                     // F12 / window script `report <png>`: SpotReport at the next drawn frame
+            float gameSpeed = 1f;
             long allFrames = 0, allTicks = 0; double allCore = 0, allRend = 0;
             FramePacer pacer = null; double pacerDrawHz = -1;
             // The tick's frame the window draws from: the frame before the tick (prev) and after it (cur), level times, the
@@ -1517,6 +1518,17 @@ namespace HPEngine
                             continue;
                         }
                         if (type == SDL_EventType.SDL_EVENT_KEY_UP && e.key.scancode == SDL_Scancode.SDL_SCANCODE_F12) continue;
+                        // NOT ORIGINAL: backtick toggles fast-forward and is reserved by the window.
+                        if ((type == SDL_EventType.SDL_EVENT_KEY_DOWN || type == SDL_EventType.SDL_EVENT_KEY_UP)
+                            && e.key.scancode == SDL_Scancode.SDL_SCANCODE_GRAVE)
+                        {
+                            if (type == SDL_EventType.SDL_EVENT_KEY_DOWN && !e.key.repeat)
+                            {
+                                gameSpeed = gameSpeed == 1f ? 4f : 1f;
+                                Console.WriteLine($"[Speed] {gameSpeed}x");
+                            }
+                            continue;
+                        }
                         if (debugCam && type == SDL_EventType.SDL_EVENT_KEY_DOWN && e.key.key == SDL_Keycode.SDLK_F)
                         {
                             follow = !follow;
@@ -1549,9 +1561,9 @@ namespace HPEngine
                     if (running && pacer.LogicDue(now))
                     {
                         if (Script is not null && tickIndex >= Script.QuitTick) { running = false; break; }
-                        // dt is raw, unclamped: HP.exe MainLoop (0x10914a60) passes the clock difference to Engine->Tick as is;
+                        // At normal speed dt is raw, unclamped: HP.exe MainLoop (0x10914a60) passes the clock difference to Engine->Tick as is;
                         // the [0.005, 0.1]·TimeDilation clamp applies only to the level clock (ULevel::Tick 0x103b7062, same in Core).
-                        float dt = Script is not null ? WindowScript.Dt : (float)(now - last); last = now;
+                        float dt = Script is not null ? WindowScript.Dt : (float)(now - last) * gameSpeed; last = now;
                         long t0 = Stopwatch.GetTimestamp();
                         var (pxw, pxh) = r.PixelSize();
                         int menuRegion = MenuRegionFor(pxw, pxh);
@@ -1577,7 +1589,7 @@ namespace HPEngine
                     if (Script is not null && tickIndex >= Script.QuitTick) { running = false; post = false; }
                     if (post && running)
                     {
-                        float dt = Script is not null ? WindowScript.Dt : (float)(now - last); last = now;
+                        float dt = Script is not null ? WindowScript.Dt : (float)(now - last) * gameSpeed; last = now;
                         pacer.LogicDone(now);
                         var (pxw, pxh) = r.PixelSize();
                         int menuRegion = MenuRegionFor(pxw, pxh);
