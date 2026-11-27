@@ -101,6 +101,11 @@ namespace HP1.UEScript
             ("FEBook", "ChangePage", ChangePageClosesComboList),
             ("FEBook", "KeyEvent", KeySkipsSplash),
             ("FEStoryBookPage", "KeyEvent", SpaceSkipsStoryPage),
+            ("FEMainPage", "BeforePaint", MainPageShowsLevelSelect),
+            ("FELevSelectPage", "Created", LevelSelectAddsStates),
+            ("FELevSelectPage", "Notify", LevelSelectStateClick),
+            ("FEReportPage", "Created", ReportPageAddsLevelSelect),
+            ("FEReportPage", "Notify", ReportPageLevelSelectClick),
         };
 
         // The overrides of HP2's scripts (hgame.u), by author decision 2026-11-16 (NOT ORIGINAL): FESoundVideoPage's
@@ -146,6 +151,112 @@ namespace HP1.UEScript
         };
 
         static (string Class, string Function, Handler Body)[] Table => UEGameProfile.Current.Overrides;
+
+        // TEST OPTION, NOT ORIGINAL, off unless asked (HPEngine --level-select, 2026-11-27). The shipped developer level
+        // select (FEMainPage.LevSelectButton -> FELevSelectPage: chapters 1-5 and their levels, started through slot 9) is
+        // shown by FEMainPage.BeforePaint only while HPConsole.bDebugMode is set, which the port never sets (D-77). With
+        // the option the button is shown after the shipped body; the page itself is the shipped one. Below its chapter
+        // list three save states are added (save states 1-3 = SaveGame 91-93, which no shipped page lists: the slot pages
+        // show 0-9 and 99): Save runs what HPConsole.doLevelSave does (Pauser cleared around `SaveGame N`), Load what
+        // FELoadPage.SelectFile does (bInHubFlow, `open saveN.usa`, ShowTabs, bGamePlaying, CloseBook). The shipped
+        // button is on the title page only; in a running game the book opens on FEReportPage, so a "Level Select" text
+        // button is added there too (top left), opening the same page (FEBook.ChangePageNamed "levselect").
+        public static bool LevelSelect;
+        const int FirstStateSlot = 91, StateCount = 3, DE_Click = 2;
+        static readonly System.Runtime.CompilerServices.ConditionalWeakTable<UEObject, Tuple<bool, int>> StateButtons = new();
+        static readonly System.Runtime.CompilerServices.ConditionalWeakTable<UEObject, object> LevelSelectButtons = new();
+
+        // A text button on a menu page, registered with it, in the font and colour of the page's first text button.
+        static UEObject AddTextButton(UEInterpreter interp, UEObject page, string text, float x, float y, float w)
+        {
+            UEObject model = null;
+            for (UEObject c = page.GetProp("FirstChildWindow") as UEObject; c is not null; c = c.GetProp("NextSiblingWindow") as UEObject)
+                if (UEInterpreter.ClassIsA(c.Class, "UWindowButton") && !string.IsNullOrEmpty(c.GetProp("Text")?.ToString())) { model = c; break; }
+            UClass buttonClass = HP1.Core.UEClassRegistry.Shared.Find("UWindowButton")
+                ?? throw new InvalidOperationException("level select: no UWindowButton class");
+            var b = Call(interp, page, "CreateWindow", buttonClass, x, y, w, 18f) as UEObject
+                ?? throw new InvalidOperationException("level select: CreateWindow gave no button");
+            Call(interp, b, "Register", page);
+            if (model is not null) { b.SetProp("Font", model.GetProp("Font")); b.SetProp("TextColor", model.GetProp("TextColor")); }
+            Call(interp, b, "SetText", text);
+            return b;
+        }
+
+        static object ReportPageAddsLevelSelect(UEInterpreter interp, UEObject self, object[] args, Func<object> original)
+        {
+            object r = original();
+            if (LevelSelect) LevelSelectButtons.AddOrUpdate(AddTextButton(interp, self, "Level Select", 20f, 20f, 160f), null);
+            return r;
+        }
+
+        static object ReportPageLevelSelectClick(UEInterpreter interp, UEObject self, object[] args, Func<object> original)
+        {
+            if (!LevelSelect || args.Length < 2 || args[0] is not UEObject c || !LevelSelectButtons.TryGetValue(c, out _)
+                || UEInterpreter.AsFloat(args[1]) != DE_Click)
+                return original();
+            if (self.GetProp("book") is UEObject book) Call(interp, book, "ChangePageNamed", "levselect");
+            return null;
+        }
+
+        static object MainPageShowsLevelSelect(UEInterpreter interp, UEObject self, object[] args, Func<object> original)
+        {
+            object r = original();
+            if (LevelSelect && self.GetProp("LevSelectButton") is UEObject button && !UEInterpreter.ToBool(button.GetProp("bWindowVisible")))
+                Call(interp, button, "ShowWindow");
+            return r;
+        }
+
+        static object LevelSelectAddsStates(UEInterpreter interp, UEObject self, object[] args, Func<object> original)
+        {
+            object r = original();
+            if (!LevelSelect) return r;
+            float bottom = UEInterpreter.AsFloat(self.GetProp("WinHeight"));
+            for (int row = 0; row < 2; row++)
+                for (int i = 0; i < StateCount; i++)
+                {
+                    bool save = row == 0;
+                    // Three per row in the left column, under its chapter list (the right column runs to the bottom).
+                    UEObject b = AddTextButton(interp, self, $"{(save ? "Save" : "Load")} {i + 1}", 20f + i * 80f, bottom - 64f + row * 22f, 76f);
+                    StateButtons.AddOrUpdate(b, Tuple.Create(save, FirstStateSlot + i));
+                }
+            return r;
+        }
+
+        static object LevelSelectStateClick(UEInterpreter interp, UEObject self, object[] args, Func<object> original)
+        {
+            if (!LevelSelect || args.Length < 2 || args[0] is not UEObject c || !StateButtons.TryGetValue(c, out var state)
+                || UEInterpreter.AsFloat(args[1]) != DE_Click)
+                return original();
+            UEObject console = (self.GetProp("Root") as UEObject)?.GetProp("Console") as UEObject;
+            UEObject pawn = (console?.GetProp("Viewport") as UEObject)?.GetProp("Actor") as UEObject;
+            UEObject level = pawn?.GetProp(PK.Level) as UEObject;
+            if (level is null) return null;
+            int n = state.Item2;
+            if (state.Item1)
+            {
+                // HPConsole.doLevelSave: the pauser is cleared for the save and put back.
+                object pauser = level.GetProp(PK.Pauser);
+                level.SetProp(PK.Pauser, "");
+                Call(interp, level, "ConsoleCommand", "SaveGame " + n);
+                level.SetProp(PK.Pauser, pauser);
+                Call(interp, c, "SetText", $"Saved {n - FirstStateSlot + 1}");
+            }
+            else if ((interp.Natives as UEGameEngineNatives)?.SaveExists(n) == true)
+            {
+                // FELoadPage.SelectFile.
+                UEObject book = self.GetProp("book") as UEObject;
+                console?.SetProp("bInHubFlow", true);
+                Call(interp, level, "ConsoleCommand", $"open save{n}.usa");
+                if (book is not null)
+                {
+                    Call(interp, book, "ShowTabs", true);
+                    book.SetProp("bGamePlaying", true);
+                    Call(interp, book, "CloseBook");
+                }
+            }
+            else Call(interp, c, "SetText", $"{n - FirstStateSlot + 1}: empty");
+            return null;
+        }
 
         // HP2 FEInputPage.ShowWindow (author decision 2026-11-16, NOT ORIGINAL, improvement): the shipped body shows the
         // Difficulty label and combo only when HPConsole.bDebugMode is set (and hides them otherwise); Created gives them their

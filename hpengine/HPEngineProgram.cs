@@ -37,6 +37,7 @@ namespace HPEngine
             string lookAt = null;
             int warm = 50, bench = 300, w = 1280, h = 720, post = 0, probeSettle = 0, kill = -1; bool sizeFromArgs = false, warmFromArgs = false;
             var causeEvents = new List<string>();
+            bool finishCutscenes = false;
             var consoleAt = new List<(int Tick, string Cmd)>();
             var probeExecAt = new List<(int Tick, string Cmd)>();
             var consoleCmds = new List<string>();   // --console "<command>": same entry as the menu ConsoleCommand (UEConsoleCommand.Execute)
@@ -72,6 +73,9 @@ namespace HPEngine
                     case "--key": var kp = args[++i].Split(':'); keys.Add((int.Parse(kp[0]), kp[1])); break;
                     case "--open-book-at": var ob = args[++i]; int obi = ob.IndexOf(':'); books.Add((int.Parse(ob[..obi]), ob[(obi + 1)..])); break;   // <post tick>:<page>, FEBook.OpenBook(page) (UEGameEngine.OpenBookProbe)
                     case "--post": post = int.Parse(args[++i]); break;   // ticks after --console (snapshot after loading a save etc.)
+                    case "--level-select": HP1.UEScript.UEPortScriptOverrides.LevelSelect = true; break;   // test: the shipped debug Level Select + save states (UEPortScriptOverrides)
+                    case "--auto-pass-lessons": HP1.UEScript.UELevelRuntime.AutoPassLessons = true; break;   // test: every spell-lesson attempt scores 1.0 (UELevelRuntime.CompareGestureNative)
+                    case "--finish-cutscenes": finishCutscenes = true; break;   // test: playing cutscenes FinishPlaying() before --causeevent (UEGameEngine.FinishCutscenesProbe)
                     case "--causeevent": causeEvents.Add(args[++i]); break;   // snapshot: Trigger(player, player) on actors with that Tag after --console (UEGameEngine.CauseEventProbe)
                     case "--kill": kill = int.Parse(args[++i]); break;   // snapshot: baseHarry.KillHarry(true) before that post tick (death -> LoadSelectedSlot)
                     case "--visual": visual = args[++i]; break;   // snapshot/probe: [HPEngine] VisualMode (Enhanced|Original) from the start
@@ -510,6 +514,7 @@ namespace HPEngine
             if (r.Window != null && (SDL_GetWindowFlags(r.Window) & SDL_WindowFlags.SDL_WINDOW_INPUT_FOCUS) != 0) Console.WriteLine("[Focus] gained");
             foreach (string cmd in consoleCmds)
                 Console.WriteLine($"console '{cmd}' -> '{UEConsoleCommand.Execute(host.Runtime.Config, cmd)}'");
+            if (finishCutscenes) Console.WriteLine($"finish-cutscenes -> {host.FinishCutscenesProbe()}");
             foreach (string ev in causeEvents)
                 Console.WriteLine($"causeevent {ev} -> {host.CauseEventProbe(ev)} actor(s)");
             var keySink = keys.Count > 0 ? new HPEngine.Input.CoreInputSink(host.Interp, host.Runtime) { Warn = Console.Error.WriteLine } : null;
@@ -930,6 +935,7 @@ namespace HPEngine
             => cmd.StartsWith("causeevent ", StringComparison.OrdinalIgnoreCase) ? $"{host.CauseEventProbe(cmd[11..].Trim())} actor(s)"
             : cmd.StartsWith("trigger ", StringComparison.OrdinalIgnoreCase) ? host.TriggerProbe(cmd[8..].Trim())
             : cmd.Equals("kill", StringComparison.OrdinalIgnoreCase) ? $"kill {host.KillPlayerProbe()}"
+            : cmd.Equals("finishcuts", StringComparison.OrdinalIgnoreCase) ? $"finishcuts {host.FinishCutscenesProbe()}"
             : cmd.StartsWith("reach ", StringComparison.OrdinalIgnoreCase) ? $"reach {host.ReachProbe(cmd[6..].Trim())}"
             : cmd.StartsWith("peek ", StringComparison.OrdinalIgnoreCase) && cmd.Split(' ', StringSplitOptions.RemoveEmptyEntries) is { Length: 3 } pk ? host.PeekProbe(pk[1], pk[2])
             : cmd.StartsWith("bump ", StringComparison.OrdinalIgnoreCase) ? $"bump {host.ReachProbe(cmd[5..].Trim(), "Bump")}"

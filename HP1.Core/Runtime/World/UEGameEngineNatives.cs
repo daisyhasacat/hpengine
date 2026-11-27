@@ -68,6 +68,8 @@ namespace HP1.UEScript
             ? throw new InvalidOperationException("HP2: no port save directory was given (HPEngine --hp2-savedir); the install's Save folder holds the player's own HP2 saves and is never written")
             : Path.Combine(_gameRoot, "Save"));
         string SaveFilePath(string stem) => UELevelRuntime.SaveBodyPath(GameSaveDir, stem);
+        // Whether `SaveGame <n>` has written its body (the --level-select page's save states, UEPortScriptOverrides).
+        internal bool SaveExists(int n) => File.Exists(SaveFilePath("save" + n));
         // HP2's save slot: the original's Game.exe launcher passes `-SAVESLOT=<n>` (null: none given). The frontend sets it.
         internal int? SaveSlot;
         // The directory the GameSaveInfo/SaveGameExists natives read: HP1 GSys->SavePath (+0x34), HP2 GSys+0x40

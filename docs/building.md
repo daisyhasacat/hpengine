@@ -53,7 +53,13 @@ Xcode's product and signs nested code with the identity Xcode chose. Pick a team
 for any iOS app, on a device or in "My Mac (Designed for iPad)". The app icon is the launcher's original artwork
 (`launcher/icon.swift --ios`, drawn and compiled by the build phase, nothing committed); the home screen shows "Harry
 Potter". For gameplay tests, enable the shared scheme's `--map Lev_Tut1`
-argument (Edit Scheme > Run > Arguments) to start in a level instead of the start-up sequence. The iOS Simulator builds and installs, but its GPU
+argument (Edit Scheme > Run > Arguments) to start in a level instead of the start-up sequence. The scheme's
+`--finish-cutscenes` and `--causeevent SpellLearnTrigger` arguments, with `--map Lev_Tut1`, start the Flipendo lesson at
+once in the classroom: the first ends the cutscenes playing at load (Dumbledore's) through their own `FinishPlaying`, the
+second fires the lesson's trigger. `--auto-pass-lessons` (also in the scheme) makes every spell-lesson attempt score
+1.0, so a lesson passes without tracing (wait for the time limit or tap Cast). `--level-select` (also in the scheme) shows the shipped
+debug Level Select (chapters 1-5 and their levels) on the title page and as a "Level Select" button at the top left of the
+in-game book, with three save states below the chapter list (Save 1-3 / Load 1-3: `SaveGame 91`-`93`). The iOS Simulator builds and installs, but its GPU
 (Metal family Apple2) is below what SDL_GPU needs, so the game draws nothing there.
 
 ### Game files

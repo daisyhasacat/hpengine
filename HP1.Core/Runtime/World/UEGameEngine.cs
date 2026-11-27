@@ -273,6 +273,53 @@ namespace HP1.UEScript
             }
             return "";
         }
+        // Test shortcut, NOT ORIGINAL and off unless asked (--finish-cutscenes, window script `exec finishcuts`): every CutScene
+        // that is playing runs its own FinishPlaying() (CutScene.uc: bPlaying=false, NormalSpeed, Reset unless bPlayOnce), so
+        // its Tick stops driving the cast and the camera. For example Lev_Tut1's level-load Dumbledore scene (CutScene4),
+        // which otherwise keeps the camera while a lesson started with --causeevent SpellLearnTrigger runs. Returns the names
+        // of the cutscenes it finished.
+        public string FinishCutscenesProbe()
+        {
+            var done = new List<string>();
+            foreach (UEObject a in new List<UEObject>(Runtime.Actors))
+            {
+                if (a is null || a.Destroyed || !UEInterpreter.ClassIsA(a.Class, "CutScene")
+                    || !UEInterpreter.ToBool(a.GetProp("bPlaying"))) continue;
+                Interp.Invoke(a, Interp.FindEventFunction(a, "FinishPlaying")
+                    ?? throw new System.IO.InvalidDataException($"FinishCutscenesProbe: {a.GetProp(PK.Name)} has no FinishPlaying"));
+                done.Add(a.GetProp(PK.Name)?.ToString());
+                // bDelayLevelFadeIn: PostBeginPlay held the level black (playerHarry.FadeRate = 0) for the scene's own
+                // "FadeIn <time>" line (CUT_FADEIN: playerHarry.ClientFadeIn(vec(0,0,0), time)), which is now skipped, so
+                // that line's call runs here; without it the screen stayed black.
+                if (UEInterpreter.ToBool(a.GetProp("bDelayLevelFadeIn")) && Runtime.PlayerPawn is UEObject harry)
+                {
+                    float? fadeIn = CutsceneFadeInTime(a);
+                    if (fadeIn is float t)
+                        Interp.Invoke(harry, Interp.FindEventFunction(harry, "ClientFadeIn")
+                            ?? throw new System.IO.InvalidDataException("FinishCutscenesProbe: the player has no ClientFadeIn"),
+                            new UEVector(0f, 0f, 0f), t);
+                    else UETrace.Warn($"FinishCutscenesProbe: {a.GetProp(PK.Name)} delays the level fade-in but has no FadeIn line; the screen stays black");
+                }
+            }
+            return string.Join(",", done);
+        }
+        // The time of a cutscene's first "FadeIn <time>" line in Cast0Script..Cast6Script (CutScene.parseCutLine: the command
+        // word, case-insensitive, then its argument); null when it has none.
+        static float? CutsceneFadeInTime(UEObject cutscene)
+        {
+            for (int c = 0; c < 7; c++)
+            {
+                if (cutscene.GetProp($"Cast{c}Script") is not System.Collections.IEnumerable lines) continue;
+                foreach (object o in lines)
+                {
+                    string[] w = (o?.ToString() ?? "").Trim().Split((char[])null, StringSplitOptions.RemoveEmptyEntries);
+                    if (w.Length >= 2 && string.Equals(w[0], "FadeIn", StringComparison.OrdinalIgnoreCase)
+                        && float.TryParse(w[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float t))
+                        return t;
+                }
+            }
+            return null;
+        }
         // Peek probe (window script `exec peek <actor> <property>`): the live value of one property of the actor of that
         // Name (HP2 has no GET). Read-only.
         public string PeekProbe(string name, string prop)

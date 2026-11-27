@@ -286,8 +286,14 @@ namespace HP1.UEScript
         /// float accuracy) -> float. The call CONTEXT is the pattern.
         /// </summary>
         public float CompareGestureNative(UEObject gesture, object drawn, float accuracy) =>
-            GestureScore(GestureDedupDrawn(drawn as IList),
+            AutoPassLessons ? 1f
+            : GestureScore(GestureDedupDrawn(drawn as IList),
                          GestureDensify(GesturePointsOf(gesture)), accuracy);
+
+        // Test option, NOT ORIGINAL and off unless asked (--auto-pass-lessons, 2026-11-27): every spell-lesson attempt scores
+        // a perfect 1.0, so the lesson script (SpellLearnTrigger Judge) passes it whatever was drawn, also when nothing was
+        // (the attempt ends at DrawTime, or when Cast is released). Everything after the score is the shipped script.
+        public static bool AutoPassLessons;
 
         // execCompareGesturePoint 0x103a3d4f-0x103a3e3e — the same densify, but
         // NOT the same code, and the difference is visible only in the disassembly.
