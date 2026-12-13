@@ -139,6 +139,7 @@ namespace HPEngine
             foreach (var d in Draws) { d.Vertices.Clear(); d.Indices.Clear(); d.LogOwner = null; }
             Stats = new ActorStats();
             _framePoses.Clear();
+            _swapPts = null;
             foreach (MeshPose mp in frame.MeshPoses) if (!mp.Weapon) _framePoses[mp.ObjectId] = mp;
             for (int i = 0; i < frame.Actors.Count; i++)
             {
@@ -153,6 +154,14 @@ namespace HPEngine
                     // A mesh without a pose in the frame was not drawn by the Core renderer this frame (culling is Core's).
                     if (!_framePoses.TryGetValue(a.ObjectId, out MeshPose mp)) { Stats.Culled++; continue; }
                     Stats.Visible++;
+                    if (ModelSwap.On && a.ObjectId == frame.LocalPlayerId && Skeletal(mp.MeshPath) is not null
+                        && ModelSwap.Pose(_rt, a.ObjectId, mp.MeshPath) is { } swapPts && ModelSwap.Target() is { } swap)
+                    {
+                        // NOT ORIGINAL (H, ModelSwap.cs): the player drawn as the swap mesh in the player's pose.
+                        _swapPts = swapPts;
+                        AddMesh(a, swap.Raw, swap.Slots, swapPts, ref Stats.Skeletal, -1, swapped: true);
+                        continue;
+                    }
                     if (Skeletal(mp.MeshPath) is { } sk) { AddPosed(a, mp, sk.raw, sk.slots, ref Stats.Skeletal); continue; }
                     if (Vertex(mp.MeshPath) is { } vx) { AddPosed(a, mp, vx.raw, vx.slots, ref Stats.VertexDrawn); continue; }
                     Stats.VertexMesh++;
@@ -165,6 +174,7 @@ namespace HPEngine
                 else if (a.DrawType != 0) { Stats.Other++; if (a.DrawType != DT_Brush && !a.Emitter.Valid) RenderUnhandled.Note("actor", "DrawType=" + a.DrawType, $"{a.Name} ({a.Class})"); }
             }
             foreach (MeshPose mp in frame.MeshPoses) if (mp.Weapon) AddWeapon(frame, mp);
+            if (HPEngine.Net.HarryRelayClient.Instance is { } relay) AddGhosts(frame, relay);
             Stats.PrepMs += Ms(tprep);
             long tl = System.Diagnostics.Stopwatch.GetTimestamp();
             System.Threading.Tasks.Parallel.For(0, _jobs.Count, i => ComputeLight(_jobs[i]));
@@ -184,6 +194,48 @@ namespace HPEngine
             if (ws is null) { Stats.Problems.Add($"weapon {mp.ObjectId} is not in the frame"); return; }
             if (Skeletal(mp.MeshPath) is not { } sk) { Stats.Problems.Add($"weapon {ws.Value.Name}: {mp.MeshPath} is not a skeletal mesh"); return; }
             AddPosed(ws.Value, mp, sk.raw, sk.slots, ref Stats.Weapons, mp.LatePass);   // drawn in its pawn's DrawFrame pass
+        }
+
+        // NOT ORIGINAL (dev branch, multiplayer ghosts; Net/HarryRelayClient.cs): the local player's tick pose goes to the
+        // relay, and every other client's pose on this map with the same mesh is drawn as another copy of the player: the
+        // player's snapshot (skins, style, opacity), its frames and its place in Core's draw order; the points and the light
+        // list (Net/GhostLights.cs, chosen at the peer's Location) are the peer's. No pose history (the relay interpolates),
+        // no Core triangle order (the material layout) and no vertex fog (ActorFogFrame.Apply counts into Core's stats).
+        // Drawn only while Core drew the local player this tick.
+        readonly List<UEVector[]> _ghostPts = new();
+        readonly List<UEVector> _ghostAt = new();
+        readonly List<string> _ghostMesh = new();
+        UEVector[] _swapPts;   // this tick's H swap pose of the local player (ModelSwap), null: not swapped
+        public int Ghosts { get; private set; }
+        void AddGhosts(WorldFrame frame, HPEngine.Net.HarryRelayClient relay)
+        {
+            Ghosts = 0;
+            if (frame.LocalPlayerId == 0 || !_framePoses.TryGetValue(frame.LocalPlayerId, out MeshPose mp)) return;
+            ActorSnapshot? me = null;
+            foreach (ActorSnapshot x in frame.Actors) if (x.ObjectId == frame.LocalPlayerId && !x.Destroyed) { me = x; break; }
+            if (me is not { } a) return;
+            var mesh = Skeletal(mp.MeshPath) ?? Vertex(mp.MeshPath);
+            if (mesh is not { } m || mp.Points.Length != m.raw.numPoints) return;
+            string map = _rt.LevelPackageName;
+            // Peers see what this client draws: the H swap mesh (ModelSwap) while it is on.
+            if (_swapPts is not null) relay.Publish(map, ModelSwap.MeshPath, a.Location, _swapPts);
+            else relay.Publish(map, mp.MeshPath, a.Location, mp.Points);
+            // A peer's mesh: this player's own, or the swap mesh (loaded on demand); others are not drawn.
+            string ownMesh = mp.MeshPath; int ownPoints = m.raw.numPoints;
+            int PointsOf(string path) => string.Equals(path, ownMesh, StringComparison.OrdinalIgnoreCase) ? ownPoints
+                : ModelSwap.IsSwapPath(path) && ModelSwap.Target() is { } t && string.Equals(path, ModelSwap.MeshPath, StringComparison.OrdinalIgnoreCase) ? t.Raw.numPoints : -1;
+            int n = relay.Ghosts(map, PointsOf, _ghostPts, _ghostAt, _ghostMesh);
+            for (int i = 0; i < n; i++)
+            {
+                UEVector[] pts = _ghostPts[i];
+                bool swapped = ModelSwap.IsSwapPath(_ghostMesh[i]);
+                var g = swapped && ModelSwap.Target() is { } st ? (st.Raw, st.Slots) : (m.raw, m.slots);
+                Job job = Prepare(a, g.Item1, g.Item2, pts);
+                job.Tick = pts; job.Own = pts; job.Ghost = true; job.GhostAt = _ghostAt[i]; job.Swapped = swapped;
+                job.LatePass = a.LatePass;
+                _jobs.Add(job);
+            }
+            Ghosts = n;
         }
 
         // LOD (Original visuals, D-62): Core's MeshPose.LodParts — per part the faces DrawLodMesh draws at that level
@@ -248,7 +300,7 @@ namespace HPEngine
         }
 
         void AddMesh(in ActorSnapshot a, UERawSkeletalMesh raw, string[] slotTable, UEVector[] pts, ref int drawnCounter, int viewSet,
-            bool copyPoints = false, UEVector[] own = null, bool? latePass = null)
+            bool copyPoints = false, UEVector[] own = null, bool? latePass = null, bool swapped = false)
         {
             if (pts.Length != raw.numPoints)
             { Stats.PoseFailed++; Stats.Problems.Add($"pose {a.Name}: {pts.Length} points, the mesh has {raw.numPoints}"); return; }
@@ -259,6 +311,7 @@ namespace HPEngine
             Job job = Prepare(a, raw, slotTable, copyPoints ? (UEVector[])posed.Clone() : posed);   // a second part: Fatness shifts its own copy
             job.Tick = own ?? pts;   // the tick pose: Core's triangle order is decided on it (UEActorLights.TriangleOrder)
             job.Own = own;
+            job.Swapped = swapped;
             job.LatePass = latePass ?? a.LatePass;
             // The frames this part is drawn in: the LOD part's set (MeshLodPart.ViewSet, WorldFrame.ActorViews.Sets index),
             // otherwise the actor's own frames; one output per frame (per-view eye, see Job.Out).
@@ -272,6 +325,9 @@ namespace HPEngine
             public ActorSnapshot A; public UERawSkeletalMesh Raw; public string[] Slots; public UEVector[] Pts, Tick;
             public UEVector[] Own;   // the LOD part's own Core pose (MeshLodPart.Points), drawn without interpolation
             public bool LatePass;    // the DrawFrame pass of the drawing sprite (Core's; the pawn's for a weapon)
+            public bool Ghost;       // NOT ORIGINAL: a relay peer's copy of the player (AddGhosts)
+            public UEVector GhostAt; // its Location (light selection, GhostLights)
+            public bool Swapped;     // NOT ORIGINAL: drawn with the H swap mesh (ModelSwap): its own slot textures, no Core triangle order
             public UEVector[] Norm = Array.Empty<UEVector>();
             // One output per frame that drew the actor (WorldFrame.ActorViews): DrawMesh runs with that Frame, so the
             // specular eye, the PF_Environment reflection and the vertex fog are the frame's (SpriteMath.ViewCamera).
@@ -301,7 +357,7 @@ namespace HPEngine
         {
             Job j = _jobs.Count < _pool.Count ? _pool[_jobs.Count] : null;
             if (j is null) { j = new Job(); _pool.Add(j); }
-            j.A = a; j.Raw = raw; j.Slots = slotTable; j.Pts = pts; j.ViewIds = ViewsOf(a.ObjectId);
+            j.A = a; j.Raw = raw; j.Slots = slotTable; j.Pts = pts; j.ViewIds = ViewsOf(a.ObjectId); j.Ghost = false; j.Swapped = false;
             if (_core is null) throw new InvalidOperationException($"actor {a.Name}: drawn mesh without Core's light lists (UELevelRuntime.ActorLights)");
             if (!a.Unlit) Stats.Lit++;
             return j;
@@ -331,15 +387,17 @@ namespace HPEngine
                 if (o.Fog.Length < np * 4) o.Fog = new float[np * 4];
                 if (!_core.TryGet(a.ObjectId, view, out UEActorLights.Set set))
                     throw new InvalidOperationException($"actor {a.Name}: frame {view} has no Core light list (UELevelRuntime.ActorLights)");
-                o.In = set.In; o.Count = set.Count; Array.Copy(set.Lights, o.Lights, set.Count);
+                o.In = set.In;
+                if (j.Ghost) o.Count = HPEngine.Net.GhostLights.Select(_core.Lighting.Lights, j.GhostAt, a.Light.SpecialLit, a.ObjectId, o.Lights);
+                else { o.Count = set.Count; Array.Copy(set.Lights, o.Lights, set.Count); }
                 if (!a.Unlit) Interlocked.Add(ref Stats.LightsAttached, o.Count);
-                o.Fogged = Fog != null && Fog.Apply(a.ObjectId, pts.AsSpan(0, np), o.Fog, view);
+                o.Fogged = !j.Ghost && Fog != null && Fog.Apply(a.ObjectId, pts.AsSpan(0, np), o.Fog, view);   // a ghost: no fog (Apply counts into Core's stats)
                 // Specular (light manager slot 6, FUN_10b02b10: the vertex in the Frame's view space, Render.dll.c:16923-16935)
                 // from this view's eye.
                 if (o.Light.Length < np * 3) o.Light = new float[np * 3];
                 UEActorLighting.LightPoints(a, o.In, j.Draw, N, np, o.Lights, o.Count, o.Eye, o.Light, UEActorLighting.UnlitFlag(a, _core.ViewLit));
-                o.Order = _core.TriangleOrder(a, view, j.Raw.triWedge, j.Raw.wedgeVertex, j.Raw.triMaterial, j.Raw.materialFlags, j.Tick);
-                o.DepthScale = _core.TwoSidedDepthScale(a, view, j.Raw.triWedge, j.Raw.wedgeVertex, j.Raw.triMaterial, j.Raw.materialFlags, j.Tick);
+                o.Order = j.Ghost || j.Swapped ? null : _core.TriangleOrder(a, view, j.Raw.triWedge, j.Raw.wedgeVertex, j.Raw.triMaterial, j.Raw.materialFlags, j.Tick);
+                o.DepthScale = j.Ghost || j.Swapped ? null : _core.TwoSidedDepthScale(a, view, j.Raw.triWedge, j.Raw.wedgeVertex, j.Raw.triMaterial, j.Raw.materialFlags, j.Tick);
                 o.Runs.Clear();
             }
         }
@@ -390,7 +448,8 @@ namespace HPEngine
             // A slot texture is drawn as its AnimCur (DrawMesh's slot loop, Render.dll.c:9241-9262); the empty-slot texture as
             // Core's MeshFallbackTexture gives it (an override is drawn as is).
             bool env = a.MeshEnviroMap;
-            string slot = env ? null : UEWorldFrameProducer.MeshSlotTexture(a, meshTex, texIdx);
+            // A swapped mesh draws its own skins: the player's Skin/MultiSkins belong to the player's mesh.
+            string slot = env ? null : j.Swapped ? meshTex : UEWorldFrameProducer.MeshSlotTexture(a, meshTex, texIdx);
             string tex = slot is not null ? FrameOf(slot) : UEWorldFrameProducer.MeshFallbackTexture(a, slotTable, FrameOf);
             if (tex is null) { Stats.EmptySlot++; return null; }
             var fx = HPEngine.ActorFx.ActorOpacity.Resolve(a.Style, flags, a.Opacity);

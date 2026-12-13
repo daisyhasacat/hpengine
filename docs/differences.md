@@ -8,6 +8,14 @@ not have.
 **Controls**
 - Backtick cycles the windowed game loop through normal, 4× and 12× speed. Each session starts at normal speed.
 
+**Multiplayer ghosts (dev branch)**
+- The windowed game sends the player's pose to a relay server (`relay/`, default `192.168.121.42:7777`, `--no-relay` turns it
+  off) and draws the other connected players on the same map as copies of Harry. They are drawn only: no collision,
+  no game logic.
+- **H** (while you control Harry) draws the player as Hermione from Chamber of Secrets, also in the first game. Only the
+  picture changes: she copies Harry's animation bone by bone, and collision, animation and game logic stay Harry's.
+  Her mesh and skins are read from the HP2 install (`--hp2-root`). Other relay players see her too.
+
 **Picture**
 - Widescreen without stretching: the 3D world is Hor+ (wider view on wide screens); menus, loading screens and 2D
   pictures keep 4:3 with black side bars. Interface size is an integer multiple of 480p, so text stays sharp.

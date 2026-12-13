@@ -5,6 +5,14 @@
   **Options → Controls**.
 - **Alt+Enter** toggles fullscreen.
 - **Backtick** (`` ` ``) cycles the game speed: normal, 4×, 12×, back to normal. On iPad, use a hardware keyboard.
+- **Multiplayer ghosts** (dev branch, not original): on by default. Start the server with
+  `dotnet run --project relay/HarryRelay.csproj -c Release`. Other players on the same map appear as copies of Harry.
+  `--relay <host[:port]>` picks the server (default `192.168.121.42:7777`) and `--no-relay` turns it off. See
+  [relay/README.md](../relay/README.md).
+- **H** (dev branch, not original) switches the drawn player model between Harry and Hermione from Chamber of Secrets,
+  in either game, while you control Harry (in the console and menus H types as usual). She takes Harry's animation;
+  collision and gameplay are unchanged. Her files come from the HP2 install: by default `HP2Data/game` next to the HP1
+  `game` folder (the launcher's layout), else `--hp2-root <folder>`. `--hermione` starts with her.
 - **Options → Video → Display Mode** (in place of Color Depth; not original): Fullscreen or Windowed.
 - **Gamepad** (not original: the 2001 game has no gamepad bindings). Any standard controller works, also plugged in
   while the game runs. Defaults:

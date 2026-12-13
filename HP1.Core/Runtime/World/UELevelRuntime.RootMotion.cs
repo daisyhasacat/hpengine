@@ -132,9 +132,14 @@ namespace HP1.UEScript
                     $"mesh coords on an actor without a Mesh actor={actor.GetProp(PK.Name)}");
             meshRef = mr;
             EnsureMeshBounds(meshRef, actor, "mesh coords");
-            Hp1MeshHashFields mesh = MeshHashFieldsHook is not null
+            return MeshCoordsOf(actor, MeshHashFieldsHook is not null
                 ? MeshHashFieldsHook(meshRef)
-                : _meshBounds.GetHashFields(meshRef.Name, meshRef.ObjectPath);
+                : _meshBounds.GetHashFields(meshRef.Name, meshRef.ObjectPath));
+        }
+
+        // The body of MeshCoordsOf for given mesh scalars (the actor's own Mesh, or another mesh's: PoseRetarget).
+        static BrushCoords MeshCoordsOf(UEObject actor, Hp1MeshHashFields mesh)
+        {
             float drawScale = UEInterpreter.AsFloat(actor.GetProp(PK.DrawScale));
             float wideness = UEInterpreter.ToInt(actor.GetProp(PK.Wideness)) * 0.0078125f;
             float sx = drawScale * mesh.Scale.x * wideness;

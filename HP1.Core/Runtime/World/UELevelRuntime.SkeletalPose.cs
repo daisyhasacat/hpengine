@@ -695,15 +695,19 @@ namespace HP1.UEScript
         [ThreadStatic] static BrushCoords[] _poseBones;
         // Original: Engine.dll ?GetFrame@USkeletalMesh@@UAEXPAVFVector@@HVFCoords@@PAVAActor@@AAH@Z [HP1 0x1041DF50] [HP2 0x1042C980]
         internal Vector3[] PosePointsFromCache(Hp1SkeletalMesh mesh, SkelCache cache, int lodRequest = int.MaxValue)
+            => PosePoints(mesh, cache.MeshCoords, cache.Places, lodRequest);
+
+        // The body of PosePointsFromCache for given mesh coords and bone places (a cache's, or PoseRetarget's).
+        static Vector3[] PosePoints(Hp1SkeletalMesh mesh, BrushCoords meshCoords, BonePlace[] places, int lodRequest = int.MaxValue)
         {
             int nb = mesh.Bones.Length;
             // Bone frames are scratch (every entry written before it is read, none escapes): one buffer per thread.
             if (_poseBones is null || _poseBones.Length < nb) _poseBones = new BrushCoords[nb];
             BrushCoords[] bones = nb == 0 ? Array.Empty<BrushCoords>() : _poseBones;   // nb == 0: bones[0] throws, as before
-            BrushCoords root = DivCoords(cache.MeshCoords, UERenderVisibility.Inverse(BrushCoords.Identity));
+            BrushCoords root = DivCoords(meshCoords, UERenderVisibility.Inverse(BrushCoords.Identity));
             for (int i = 0; i < nb; i++)
             {
-                BoneWorld p = CoordsOfPlace(cache.Places[i]);
+                BoneWorld p = CoordsOfPlace(places[i]);
                 var c = new BrushCoords { Origin = p.Origin, X = p.X, Y = p.Y, Z = p.Z };
                 if (i == 0) { bones[0] = DivCoords(c, root); continue; }
                 int parent = mesh.Bones[i].ParentIndex;

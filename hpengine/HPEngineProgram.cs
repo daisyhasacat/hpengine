@@ -75,6 +75,10 @@ namespace HPEngine
                     case "--post": post = int.Parse(args[++i]); break;   // ticks after --console (snapshot after loading a save etc.)
                     case "--level-select": HP1.UEScript.UEPortScriptOverrides.LevelSelect = true; break;   // test: the shipped debug Level Select + save states (UEPortScriptOverrides); on by default
                     case "--no-level-select": HP1.UEScript.UEPortScriptOverrides.LevelSelect = false; break;
+                    case "--relay": RelaySpec = args[++i]; break;   // dev: relay server <host[:port]> for multiplayer ghosts (Net/HarryRelayClient.cs); on by default
+                    case "--no-relay": RelaySpec = null; break;
+                    case "--hp2-root": ModelSwap.Hp2Root = args[++i]; break;   // dev: HP2 install for the H model swap (ModelSwap.cs)
+                    case "--hermione": ModelSwap.On = true; break;   // dev: start with the H model swap on
                     case "--auto-pass-lessons": HP1.UEScript.UELevelRuntime.AutoPassLessons = true; break;   // test: every spell-lesson attempt scores 1.0 (UELevelRuntime.CompareGestureNative)
                     case "--finish-cutscenes": finishCutscenes = true; break;   // test: playing cutscenes FinishPlaying() before --causeevent (UEGameEngine.FinishCutscenesProbe)
                     case "--causeevent": causeEvents.Add(args[++i]); break;   // snapshot: Trigger(player, player) on actors with that Tag after --console (UEGameEngine.CauseEventProbe)
@@ -115,6 +119,10 @@ namespace HPEngine
                 if (dialog) FatalBox(e.Message);
                 return HPEngine.Packaging.InstallRoot.ExitCode;
             }
+            // NOT ORIGINAL (dev): the H model swap's HP2 install — the game itself when it is HP2, else the launcher's layout
+            // (<HP1 game>/../HP2Data/game); --hp2-root wins.
+            ModelSwap.Hp2Root ??= hp2CmdLine is not null ? root
+                : Path.Combine(Path.GetDirectoryName(Path.GetFullPath(root).TrimEnd('/', '\\')) ?? root, "HP2Data", "game");
             // HP2's command line as Game.exe passes it to the engine (UEGameEngine.ParseHp2CommandLine).
             var hp2Cmd = hp2CmdLine is null ? default : UEGameEngine.ParseHp2CommandLine(hp2CmdLine);
             map ??= hp2Cmd.Map;
@@ -1188,8 +1196,19 @@ namespace HPEngine
         }
         static bool OffscreenWindow, ModsInJudgeWindow, HiddenGame;
 
+        // NOT ORIGINAL (dev branch): the multiplayer-ghost relay (Net/HarryRelayClient.cs), player window loop only.
+        // Hardcoded for now: the dev Mac running relay/ (2026-11-28).
+        static string RelaySpec = $"192.168.121.42:{HPEngine.Net.HarryRelayClient.DefaultPort}";
+
         static int Window(UEGameEngine host, Renderer r, GameAudio audio)
         {
+            if (RelaySpec is not null && Script is null && !OffscreenWindow)
+            {
+                if (HPEngine.Net.HarryRelayClient.TryParse(RelaySpec, out string relayHost, out int relayPort))
+                    HPEngine.Net.HarryRelayClient.Instance = new HPEngine.Net.HarryRelayClient(relayHost, relayPort);
+                else Console.WriteLine($"[Relay] bad --relay '{RelaySpec}' (host[:port]); relay off");
+            }
+            using var relay = HPEngine.Net.HarryRelayClient.Instance;
             int lastUnderruns = 0, lastDropped = 0;
             HP1.Core.UETrace.Playthrough = Console.WriteLine;   // cutscene starts etc. in the playthrough log
             bool threaded = !SingleThread;
@@ -1519,6 +1538,18 @@ namespace HPEngine
                             continue;
                         }
                         if (type == SDL_EventType.SDL_EVENT_KEY_UP && e.key.scancode == SDL_Scancode.SDL_SCANCODE_F12) continue;
+                        // NOT ORIGINAL (dev): H swaps the drawn player model (ModelSwap.cs) while the player controls Harry
+                        // (WorldFrame.PlayerControl; H is unbound in HP1's DefUser.ini); elsewhere (console, menus) H goes to the game.
+                        if ((type == SDL_EventType.SDL_EVENT_KEY_DOWN || type == SDL_EventType.SDL_EVENT_KEY_UP)
+                            && e.key.scancode == SDL_Scancode.SDL_SCANCODE_H && host.Runtime.LatestFrame is { PlayerControl: true })
+                        {
+                            if (type == SDL_EventType.SDL_EVENT_KEY_DOWN && !e.key.repeat)
+                            {
+                                ModelSwap.On = !ModelSwap.On;
+                                Console.WriteLine($"[Swap] {(ModelSwap.On ? "on" : "off")}");
+                            }
+                            continue;
+                        }
                         // NOT ORIGINAL: backtick cycles the game speed 1x -> 4x -> 12x -> 1x and is reserved by the window.
                         if ((type == SDL_EventType.SDL_EVENT_KEY_DOWN || type == SDL_EventType.SDL_EVENT_KEY_UP)
                             && e.key.scancode == SDL_Scancode.SDL_SCANCODE_GRAVE)

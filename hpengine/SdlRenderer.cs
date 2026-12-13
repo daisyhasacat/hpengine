@@ -352,7 +352,7 @@ namespace HPEngine
             }
         }
 
-        internal int FirstMip(string path, TexLod lod) => TextureDetail.FirstMip(_src?.Get(path), lod, _texDetail, _skinDetail);
+        internal int FirstMip(string path, TexLod lod) => TextureDetail.FirstMip(ModelSwap.IsSwapPath(path) ? ModelSwap.Texture(path) : _src?.Get(path), lod, _texDetail, _skinDetail);   // HP2/: the H swap's skins (ModelSwap, not original)
 
         nint TextureFor(string path, TexDraw variant, TexLod lod = TexLod.Client)
         {
@@ -377,7 +377,7 @@ namespace HPEngine
 
         SDL_GPUTexture* LoadTexture(UETextureSource src, string path, TexDraw variant, int firstMip = 0)
         {
-            UETextureSource.TextureData d = src.Get(path);
+            UETextureSource.TextureData d = ModelSwap.IsSwapPath(path) ? ModelSwap.Texture(path) : src.Get(path);   // HP2/: the H swap's skins (ModelSwap, not original)
             if (d is not null && d.State == "EXPORTED_RGBA")
             {
                 // Non-P8: Core converted the single mip as D3DDrv 0x100022c0 does (no PolyFlags variant). Only a one-mip
