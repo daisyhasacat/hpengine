@@ -32,6 +32,7 @@ namespace HPEngine
 
         public readonly double LogicStep;    // 1 / 60 (or --fps)
         public readonly double RenderStep;   // 1 / monitor rate; not less than LogicStep
+        public double Early = 1;             // TvStream.Early while a TV's clock paces the window; otherwise 1
         double _last = double.NegativeInfinity, _prev = double.NegativeInfinity, _lastRender = double.NegativeInfinity;
 
         public FramePacer(double logicHz, double displayHz)
@@ -52,10 +53,10 @@ namespace HPEngine
         // Interpolation is needed only if the monitor is faster than logic.
         public bool Interpolates => RenderStep < LogicStep;
 
-        public bool LogicDue(double now) => now - _last >= LogicStep;
+        public bool LogicDue(double now) => now - _last >= LogicStep * Early;
         public void LogicDone(double now) { _prev = _last; _last = now; }
 
-        public bool RenderDue(double now) => now - _lastRender >= RenderStep;
+        public bool RenderDue(double now) => now - _lastRender >= RenderStep * Early;
         public void RenderDone(double now) => _lastRender = now;
 
         // Draw a frame now? Interpolating: only on the monitor step — a tick alone does not force a frame, otherwise at
@@ -78,8 +79,8 @@ namespace HPEngine
         // the render step. frame false: no frame can be drawn now (Core's synchronous presentation holds the window).
         // Neither: +infinity (the caller waits for the Core thread's signal).
         public double SleepUntil(double now, bool logic = true, bool frame = true)
-            => Math.Min(logic ? _last + LogicStep : double.PositiveInfinity,
-                        frame && (Interpolates || !logic) ? _lastRender + RenderStep : double.PositiveInfinity) - now;
+            => Math.Min(logic ? _last + LogicStep * Early : double.PositiveInfinity,
+                        frame && (Interpolates || !logic) ? _lastRender + RenderStep * Early : double.PositiveInfinity) - now;
     }
 
     // PRESENT RATE (NOT ORIGINAL; render scheduling only, CLAUDE.md §1). The display mode's refresh is not always the rate

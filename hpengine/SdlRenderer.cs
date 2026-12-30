@@ -1410,9 +1410,10 @@ namespace HPEngine
             SDL_GPUTexture* sc; uint w, h;
             long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
             if (!SDL_WaitAndAcquireGPUSwapchainTexture(cmd, Window, &sc, &w, &h) || sc == null) { SDL_SubmitGPUCommandBuffer(cmd); return; }
-            Presents.Acquired(t0 / (double)System.Diagnostics.Stopwatch.Frequency, System.Diagnostics.Stopwatch.GetTimestamp() / (double)System.Diagnostics.Stopwatch.Frequency);
+            if (!TvStream.On) Presents.Acquired(t0 / (double)System.Diagnostics.Stopwatch.Frequency, System.Diagnostics.Stopwatch.GetTimestamp() / (double)System.Diagnostics.Stopwatch.Frequency);
             Draw(cmd, sc, (int)w, (int)h, cam);
             SDL_SubmitGPUCommandBuffer(cmd);
+            if (TvStream.On) TvStream.Pace();
         }
     }
 }

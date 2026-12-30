@@ -233,7 +233,7 @@ namespace HPEngine
                 splashConfig.BindStore(new UEConfig.FileStore(DataDir(install)));
                 string splash = UELevelRuntime.SplashBitmapPath(root, splashConfig);
                 Console.WriteLine("[Splash] " + splash);
-                Splash.Show(splash, hidden: HiddenGame);
+                Splash.Show(splash, hidden: HiddenGame || TvStream.Enabled);
             }
             if (args.Contains("--prof")) Environment.SetEnvironmentVariable("HP1_TICK_PROF", "1");
             var sw = Stopwatch.StartNew();
@@ -429,10 +429,11 @@ namespace HPEngine
                 var vp = new SdlViewportDevice(r.Window, OffscreenWindow);
                 host.Natives.UseViewportDevice(vp);
                 WindowViewport = vp;
-                SdlViewportDevice.OpenStartup(vp, host.Runtime.Config, Environment.CommandLine, sizeFromArgs || OffscreenWindow ? (w, h) : null);
+                SdlViewportDevice.OpenStartup(vp, host.Runtime.Config, Environment.CommandLine, sizeFromArgs || OffscreenWindow ? (w, h) : TvStream.Enabled ? (1280, 720) : null);
                 if (!OffscreenWindow) SDL_ShowWindow(r.Window);   // created hidden (SdlRenderer.Create); a fullscreen startup shows it inside Resize
                 vp.AwaitStartupMode();
                 // The Launcher reads this line as "the game window is on screen" (launcher/Desktop GameModeWindow.GameWindowShown).
+                if (!OffscreenWindow) TvStream.Start(r.Window, UEEdition.Of(root).Game == UEEdition.Game.HP2 ? "Harry Potter and the Chamber of Secrets" : "Harry Potter and the Sorcerer's Stone");
                 Console.WriteLine($"[Viewport] {vp.SizeX}x{vp.SizeY}{(vp.Fullscreen ? " fullscreen" : " window")}");
                 // Warm-up ticks step Core at the window's real pixel size, not the 1280x720 default: the shipped viewport
                 // has its final size before the first frame, and HP2 HPConsole creates the UWindow root once, at the first
@@ -694,6 +695,7 @@ namespace HPEngine
         // conversion (Core's scale and menu region, read on the thread that runs the tick).
         static unsafe (float X, float Y) RawCursor(Renderer r)
         {
+            if (TvStream.On) return (TvStream.Size.W / 2f, TvStream.Size.H / 2f);   // the Mac's pointer is not the player's
             float x, y;
             SDL_GetMouseState(&x, &y);
             float d = SDL_GetWindowPixelDensity(r.Window);
@@ -1299,12 +1301,12 @@ namespace HPEngine
             if (isolated) { input.OsCapture = _ => { }; input.CursorPosition = () => ScaleCursor(default); }
             else if (threaded)
             {
-                input.OsCapture = captured => MainThread.Invoke(() => { HPEngine.Input.SdlMouseCapture.Apply(r.Window, captured); cursorRaw = RawCursor(r); });
+                input.OsCapture = captured => MainThread.Invoke(() => { if (!TvStream.On) HPEngine.Input.SdlMouseCapture.Apply(r.Window, captured); cursorRaw = RawCursor(r); });
                 input.CursorPosition = () => ScaleCursor(cursorRaw);
             }
             else
             {
-                input.OsCapture = captured => HPEngine.Input.SdlMouseCapture.Apply(r.Window, captured);
+                input.OsCapture = captured => { if (!TvStream.On) HPEngine.Input.SdlMouseCapture.Apply(r.Window, captured); };
                 input.CursorPosition = () => CanvasCursor(r);
             }
             // Gamepad: Core polls it in its tick. On the Core thread the first poll is read on the window thread (Core waiting);
@@ -1505,6 +1507,7 @@ namespace HPEngine
                         {
                             DisplayEvent((SDL_EventType)ev.type, r);
                             if (!isolated) HPEngine.Input.TouchControls.Feed(ev);   // a finger lifted during the load is released
+                            if (TvStream.Ignores((SDL_EventType)ev.type)) continue;
                             if (!isolated && !input.PumpLoadHold(ev, sink, audio.Focus)) running = false;
                         }
                         host.Runtime.PresentLoadMapScreenNow(loadScreen);
@@ -1539,6 +1542,7 @@ namespace HPEngine
             }
             if (threaded) SwitchPair();
             Script?.Push(0);
+            bool tvWas = false;   // TvStream.On of the last loop pass (the TV may have the game before the loop starts)
             bool activationAsked = false;   // macOS: the one activation request, on the first loop pass (events already pumped)
             while (running)
             {
@@ -1578,7 +1582,17 @@ namespace HPEngine
                     if (first || hz != gamescopeHz) Console.WriteLine($"[Pace] gamescope {GamescopeRate.Server}: GAMESCOPE_LIMITER_FILE {GamescopeRate.LimiterFile()}, GAMESCOPE_FPS_LIMIT {gsLimit}, GAMESCOPE_DISPLAY_REFRESH_RATE_FEEDBACK {gsRefresh} -> {hz} Hz");
                     gamescopeHz = hz;
                 }
-                double shownHz = DrawHzOverride > 0 ? DrawHzOverride : gamescopeHz > 0 ? gamescopeHz : r.Presents.Hz > 0 ? r.Presents.Hz : DisplayHz(r);
+                TvStream.Poll();
+                if (TvStream.On != tvWas)
+                {
+                    tvWas = TvStream.On;
+                    // On the TV the window counts as active whatever the Mac's says; back on the Mac it is what it is.
+                    bool focus = TvStream.On || (SDL_GetWindowFlags(r.Window) & SDL_WindowFlags.SDL_WINDOW_INPUT_FOCUS) != 0;
+                    if (TvStream.On) SDL_SetWindowRelativeMouseMode(r.Window, false);
+                    input.OnWindowEvent(new SDL_Event { type = (uint)(focus ? SDL_EventType.SDL_EVENT_WINDOW_FOCUS_GAINED : SDL_EventType.SDL_EVENT_WINDOW_FOCUS_LOST) }, sink, audio.Focus);
+                    r.Presents.Reset();
+                }
+                double shownHz = TvStream.On ? 60 : DrawHzOverride > 0 ? DrawHzOverride : gamescopeHz > 0 ? gamescopeHz : r.Presents.Hz > 0 ? r.Presents.Hz : DisplayHz(r);
                 double drawHz = FramePacer.DrawHz(shownHz, threaded ? smooth : Host.Runtime.Config?.SmoothMotion ?? true);
                 if (pacer is null || Math.Abs(1.0 / pacer.LogicStep - logicHz) > 1e-9 || drawHz != pacerDrawHz)
                 {
@@ -1588,6 +1602,7 @@ namespace HPEngine
                     Console.WriteLine($"[Pace] logic {logicHz:F0} Hz, drawing {1.0 / pacer.RenderStep:F1} Hz{(pacer.Interpolates ? " (interpolation)" : "")}"
                         + $" ({(DrawHzOverride > 0 ? "--draw-hz" : gamescopeHz > 0 ? "gamescope" : r.Presents.Hz > 0 ? "measured present rate" : "display mode")})");
                 }
+                pacer.Early = TvStream.On ? TvStream.Early : 1;
                 // While the Core thread runs a tick no tick is due, only a frame (none while Core's presentation holds the
                 // window): a tick that is already late is no reason to loop without sleeping.
                 bool coreBusy = threaded && coreThread.Busy;
@@ -1626,6 +1641,7 @@ namespace HPEngine
                         if (isolated) continue;   // judge/bench window: scripted input only
                         HPEngine.Input.TouchControls.Feed(e);
                         var type = (SDL_EventType)e.type;
+                        if (TvStream.Ignores(type)) continue;
                         if (type == SDL_EventType.SDL_EVENT_WINDOW_FOCUS_GAINED) Console.WriteLine("[Focus] gained");
                         if (!input.OnWindowEvent(e, sink, audio.Focus)) { running = false; break; }
                         // NOT ORIGINAL: F12 (unbound in HP1's and HP2's DefUser.ini) = report this spot (SpotReport); not passed to the game.
@@ -1652,7 +1668,7 @@ namespace HPEngine
                         input.Feed(e);
                     }
                 }
-                if (!activationAsked && !isolated && OperatingSystem.IsMacOS()) { activationAsked = true; HPEngine.Input.SdlMouseCapture.MacActivate(r.Window); }
+                if (!activationAsked && !isolated && !TvStream.Enabled && OperatingSystem.IsMacOS()) { activationAsked = true; HPEngine.Input.SdlMouseCapture.MacActivate(r.Window); }
                 // Stress: every second tick ends between the poll and the dispatch decision (its requests served meanwhile).
                 if (stress && !coreIdle && (tickIndex & 1) == 0)
                 {
@@ -1795,6 +1811,7 @@ namespace HPEngine
                 while (coreThread.Busy) { MainThread.Wake.WaitOne(5); MainThread.Service(); }
                 if (jobPending) coreThread.ThrowIfFailed();
             }
+            TvStream.Stop();
             host.PreExit();   // Core idle: appPreExit's game part
             DigestOut?.Flush();
             FrameTrace?.Flush();

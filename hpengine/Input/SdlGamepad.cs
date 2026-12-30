@@ -17,7 +17,7 @@ namespace HPEngine.Input
 
         public static bool Read(out UEInput.GamepadState s)
         {
-            s = default;
+            if (TvStream.ReadPad(out s)) return true;
             if (!_init)
             {
                 _init = true;

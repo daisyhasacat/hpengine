@@ -93,7 +93,11 @@ namespace HPEngine.Audio
                 self.Fault = e;
                 Array.Clear(self._buf, 0, frames * 2);
             }
-            fixed (float* p = self._buf) SDL_PutAudioStreamData(stream, (IntPtr)p, frames * 8);
+            fixed (float* p = self._buf)
+            {
+                if (TvStream.Audio(p, frames, self._system.Mixer.Rate)) Array.Clear(self._buf, 0, frames * 2);
+                SDL_PutAudioStreamData(stream, (IntPtr)p, frames * 8);
+            }
             self.FramesMixed += frames;
             self.Callbacks++;
         }

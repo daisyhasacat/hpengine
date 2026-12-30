@@ -31,6 +31,7 @@ namespace HPEngine
         public (int W, int H) PixelSize()
         {
             if (Window == null) return (Width, Height);   // windowless (--shot, --video): the target made at Create
+            if (TvStream.On) return TvStream.Size;
             // An offscreen window (--offscreen-window, --hidden-game) follows its hidden window like the swapchain does, so
             // SetRes / Alt+Enter in a judge window reach Core and the frame (RenderOffscreen resizes the target).
             int w, h; SDL_GetWindowSizeInPixels(Window, &w, &h);
