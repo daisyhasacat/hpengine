@@ -79,6 +79,17 @@ pins, and a bearer token. The Xcode build copies the server's address, token and
 after `setup` and after the Mac's name or address changes. `content-server.sh manifest` refreshes the file lists,
 `stop` and `status` control the service. A device asks for Local Network access on the first download.
 
+### Cloud saves
+
+With `SAVESPACE_ROOT` set to a SaveSpace checkout (in the environment of `build-simulator.sh`, or
+as `SAVESPACE_ROOT = <path>` in `hpengine/ios/Signing.local.xcconfig` for Xcode), the build links SaveSpace's C library
+(Rust target `aarch64-apple-ios`, or `aarch64-apple-ios-sim` for the Simulator) and syncs the saves of the game it starts:
+SaveSpace game `hp1` for `game/Save` (`save*.hp1sav`, `GameSaveInfo*`) and `hp2` for `HP2Data/Save` (`Slot*/*`).
+The sync runs before the game starts; when this device and the cloud both changed a save, a dialog asks which to keep.
+While playing, saves are uploaded within seconds and when the app goes to the background. The device's SaveSpace login
+is `Library/Application Support/SaveSpace/config.toml` in the app's container (SaveSpace's `scripts/setup-macos.sh`
+copies one in); without it, or without `SAVESPACE_ROOT`, saves stay on the device.
+
 ### Controls
 
 A paired gamepad works as on the desktop. Without one, on-screen touch controls are a virtual gamepad while the player

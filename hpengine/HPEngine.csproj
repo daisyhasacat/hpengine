@@ -33,6 +33,14 @@
   <ItemGroup Condition="'$(BuildForIos)' == 'true' and Exists('$(SdlIosFramework)')">
     <NativeReference Include="$(SdlIosFramework)" Kind="Framework" />
   </ItemGroup>
+  <!-- Cloud saves (ios/CloudSaves.cs): SaveSpace's libsavespace.a for this runtime, given by build-simulator.sh when
+       SAVESPACE_ROOT is set (docs/building.md, Cloud saves). -->
+  <PropertyGroup Condition="'$(BuildForIos)' == 'true' and '$(SaveSpaceLib)' != ''">
+    <DefineConstants>$(DefineConstants);SAVESPACE</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(BuildForIos)' == 'true' and '$(SaveSpaceLib)' != ''">
+    <NativeReference Include="$(SaveSpaceLib)" Kind="Static" ForceLoad="true" Frameworks="Security CoreFoundation" />
+  </ItemGroup>
   <Target Name="CheckIosSdlFramework" BeforeTargets="PrepareForBuild"
           Condition="'$(BuildForIos)' == 'true' and !Exists('$(SdlIosFramework)')">
     <Error Text="Set SdlIosFramework to the absolute path to SDL3.xcframework. See docs/building.md." />

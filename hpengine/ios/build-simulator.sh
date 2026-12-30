@@ -36,10 +36,22 @@ if [ ! -f "$framework/Info.plist" ]; then
     ditto "$source_framework" "$framework"
 fi
 
+# Cloud saves: SAVESPACE_ROOT is a SaveSpace checkout; its C library is built for this runtime and linked in.
+savespace=
+if [ -n "${SAVESPACE_ROOT:-}" ]; then
+    case "$rid" in
+        ios-arm64) target=aarch64-apple-ios ;;
+        *) target=aarch64-apple-ios-sim ;;
+    esac
+    (cd "$SAVESPACE_ROOT" && "${CARGO:-$HOME/.cargo/bin/cargo}" build -q --release -p savespace-ffi --target "$target" \
+        --target-dir "$build_dir/savespace")
+    savespace="$build_dir/savespace/$target/release/libsavespace.a"
+fi
+
 out="$build_dir/app"
 [ "$rid" = iossimulator-arm64 ] || out="$build_dir/app-$rid"
 "$dotnet" build "$repo/hpengine/HPEngine.csproj" -c Release -r "$rid" \
-    -p:BuildForIos=true -p:SdlIosFramework="$framework" -p:EnableCodeSigning=false \
+    -p:BuildForIos=true -p:SdlIosFramework="$framework" -p:EnableCodeSigning=false -p:SaveSpaceLib="$savespace" \
     -o "$out"
 built_app="$out/HPEngine.app"
 test -f "$built_app/Info.plist"

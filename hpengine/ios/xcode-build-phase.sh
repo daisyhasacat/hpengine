@@ -11,8 +11,9 @@ case "$PLATFORM_NAME" in
 esac
 
 # Xcode exports every build setting (PRODUCT_NAME, TARGET_NAME, ...); MSBuild would read them as properties.
+# SAVESPACE_ROOT (cloud saves) may be set in Signing.local.xcconfig.
 env -i HOME="$HOME" PATH="/usr/bin:/bin:/usr/sbin:/sbin" TMPDIR="${TMPDIR:-/tmp}" DEVELOPER_DIR="$DEVELOPER_DIR" \
-    HPENGINE_BUILD_ONLY=1 /bin/sh "$SRCROOT/hpengine/ios/build-simulator.sh" "$rid"
+    SAVESPACE_ROOT="${SAVESPACE_ROOT:-}" HPENGINE_BUILD_ONLY=1 /bin/sh "$SRCROOT/hpengine/ios/build-simulator.sh" "$rid"
 
 built_dir="$SRCROOT/.artifacts/ios-simulator/app"
 [ "$rid" = iossimulator-arm64 ] || built_dir="$SRCROOT/.artifacts/ios-simulator/app-$rid"

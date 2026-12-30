@@ -8,11 +8,12 @@ namespace HPEngine
     static unsafe partial class Program
     {
         static string[] iosArgs;
+        static nint iosSdl;
 
         static int RunIos(string[] args)
         {
             string framework = Path.Combine(NSBundle.MainBundle.BundlePath, "Frameworks", "SDL3.framework", "SDL3");
-            nint sdl = NativeLibrary.Load(framework);
+            nint sdl = iosSdl = NativeLibrary.Load(framework);
             NativeLibrary.SetDllImportResolver(typeof(SDL.SDL3).Assembly,
                 (name, _, _) => name == "SDL3" ? sdl : 0);
             // The .NET iOS host passes Main no arguments; the launch arguments (Xcode scheme, devicectl) are in NSProcessInfo.
@@ -46,10 +47,19 @@ namespace HPEngine
                 ContentDownload.EnsureGames(("hp1", hp1), ("hp2", hp2));
 
                 if (Packaging.InstallRoot.Missing(hp1) is null)
+                {
+#if SAVESPACE
+                    CloudSaves.Start(iosSdl, "hp1", Path.Combine(hp1, "Save"), "save*.hp1sav", "GameSaveInfo*");
+#endif
                     return Run(["--root", hp1, .. iosArgs]);
+                }
                 if (Packaging.InstallRoot.Missing(hp2) is null)
                 {
                     string saves = Path.Combine(hp2Data, "Save");
+#if SAVESPACE
+                    // Before the choice below: a save synced from another device continues that game.
+                    CloudSaves.Start(iosSdl, "hp2", saves, "Slot*/*");
+#endif
                     const string newGame = "PrivetDr.unr -SAVESLOT=1";
                     const string loadGame = "-LOADGAME=0 -SAVESLOT=1";
                     string command = File.Exists(Path.Combine(saves, "Slot1", "save0.hp1sav")) ? loadGame : newGame;
