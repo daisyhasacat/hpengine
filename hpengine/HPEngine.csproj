@@ -2,8 +2,9 @@
   <PropertyGroup>
     <!-- Windows: a GUI program, no console window next to the game (the run journal is a file, HPEngineData/logs). -->
     <OutputType>WinExe</OutputType>
-    <TargetFramework Condition="'$(BuildForIos)' != 'true'">net9.0</TargetFramework>
+    <TargetFramework Condition="'$(BuildForIos)' != 'true' and '$(BuildForTvos)' != 'true'">net9.0</TargetFramework>
     <TargetFramework Condition="'$(BuildForIos)' == 'true'">net11.0-ios</TargetFramework>
+    <TargetFramework Condition="'$(BuildForTvos)' == 'true'">net11.0-tvos</TargetFramework>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <Nullable>disable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -14,8 +15,8 @@
     <!-- JIT ramp of a fresh process (audit/perf_core_ceiling_2026-11-03.md, "perf/jit"): precompiled code from the
          first tick (composite R2R with the framework, publish only) and call counting from process start instead of
          after 100 ms; dynamic PGO still tiers the hot code up. -->
-    <PublishReadyToRun Condition="'$(BuildForIos)' != 'true'">true</PublishReadyToRun>
-    <PublishReadyToRunComposite Condition="'$(BuildForIos)' != 'true'">true</PublishReadyToRunComposite>
+    <PublishReadyToRun Condition="'$(BuildForIos)' != 'true' and '$(BuildForTvos)' != 'true'">true</PublishReadyToRun>
+    <PublishReadyToRunComposite Condition="'$(BuildForIos)' != 'true' and '$(BuildForTvos)' != 'true'">true</PublishReadyToRunComposite>
   </PropertyGroup>
   <PropertyGroup Condition="'$(BuildForIos)' == 'true'">
     <OutputType>Exe</OutputType>
@@ -32,6 +33,28 @@
   </ItemGroup>
   <ItemGroup Condition="'$(BuildForIos)' == 'true' and Exists('$(SdlIosFramework)')">
     <NativeReference Include="$(SdlIosFramework)" Kind="Framework" />
+  </ItemGroup>
+  <!-- Apple TV (tvos/README.md, built by tvos/build.sh). -->
+  <PropertyGroup Condition="'$(BuildForTvos)' == 'true'">
+    <OutputType>Exe</OutputType>
+    <SupportedOSPlatformVersion>17.0</SupportedOSPlatformVersion>
+    <ApplicationId>org.hpengine.tvos</ApplicationId>
+    <AppBundleManifest>tvos/Info.plist</AppBundleManifest>
+    <!-- With background collections on, loading a save on tvOS fails now and then with OutOfMemoryException (1 of 5 loads,
+         500 MB used, 1.4 GB still allowed); without them 24 of 24 loads succeed. Seen on Apple TV 4K (3rd generation). -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <TrimMode>copy</TrimMode>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(BuildForTvos)' == 'true'">
+    <TrimmerRootAssembly Include="Eliot.UELib;HP1.Core;HPEngine" />
+    <NativeReference Include="$(SdlFramework)" Kind="Framework" />
+  </ItemGroup>
+  <!-- Cloud saves (tvos/CloudSaves.cs): SaveSpace's libsavespace.a, given by tvos/build.sh when SAVESPACE_ROOT is set. -->
+  <PropertyGroup Condition="'$(BuildForTvos)' == 'true' and '$(SaveSpaceLib)' != ''">
+    <DefineConstants>$(DefineConstants);SAVESPACE</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(BuildForTvos)' == 'true' and '$(SaveSpaceLib)' != ''">
+    <NativeReference Include="$(SaveSpaceLib)" Kind="Static" ForceLoad="true" Frameworks="Security CoreFoundation" />
   </ItemGroup>
   <Target Name="CheckIosSdlFramework" BeforeTargets="PrepareForBuild"
           Condition="'$(BuildForIos)' == 'true' and !Exists('$(SdlIosFramework)')">

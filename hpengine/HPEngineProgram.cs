@@ -16,10 +16,15 @@ namespace HPEngine
         {
 #if IOS
             return RunIos(args);
+#elif TVOS
+            return RunTvos(args);
 #else
             return Run(args);
 #endif
         }
+
+        // The folder with Save/ and HPEngineData/ when the install is read-only (tvOS: the app bundle, tvos/TvosEntry.cs); null: the install.
+        static string PlayerDir;
 
         static int Run(string[] args)
         {
@@ -140,7 +145,7 @@ namespace HPEngine
                 return HPEngine.Packaging.InstallRoot.ExitCode;
             }
             string DataDir(string dir) => hp2SaveDir is not null && hp2CmdLine is not null
-                ? HPEngine.Packaging.InstallRoot.Hp2DataDir(hp2SaveDir) : HPEngine.Packaging.InstallRoot.DataDir(dir);
+                ? HPEngine.Packaging.InstallRoot.Hp2DataDir(hp2SaveDir) : HPEngine.Packaging.InstallRoot.DataDir(PlayerDir ?? dir);
             if (windowedGame)   // only the windowed game
             {
                 string logs;
@@ -226,7 +231,7 @@ namespace HPEngine
                 return NoMapExitCode;
             }
             // Startup splash (HP.exe WinMain): before the engine comes up, closed once the first map is loaded.
-            if (!OperatingSystem.IsIOS() && windowedGame && UELevelRuntime.ShowsSplash(string.Join(" ", args)))
+            if (!OperatingSystem.IsIOS() && !OperatingSystem.IsTvOS() && windowedGame && UELevelRuntime.ShowsSplash(string.Join(" ", args)))
             {
                 var inis = UELevelRuntime.InstallInis(Path.Combine(root, "System"));
                 var splashConfig = new UEConfig(inis.System, inis.User);
@@ -258,7 +263,7 @@ namespace HPEngine
                         : visual is null && iniSeeds.Count == 0 ? null
                         : UEConfig.SeededMemory((visual is null ? iniSeeds : iniSeeds.Prepend((UEConfig.ScopeSystem, UEConfig.HPEngineSection, UEConfig.VisualModeKey, visual))).ToArray()),
                     // HP2 (DECISIONS 2026-11-16, save dir (b)): only the launcher's --hp2-savedir, never the install's Save.
-                    saveDir: hp2CmdLine is not null ? hp2SaveDir : root == install ? null : Path.Combine(install, "Save"),
+                    saveDir: hp2CmdLine is not null ? hp2SaveDir : PlayerDir is not null ? Path.Combine(PlayerDir, "Save") : root == install ? null : Path.Combine(install, "Save"),
                     mods: activeMods, saveSlot: hp2Cmd.SaveSlot);
             }
             catch (UEFailedBrowseException e)
@@ -1284,7 +1289,8 @@ namespace HPEngine
             // iOS: UIKit shows its on-screen keyboard while text input is on, whatever SDL_ENABLE_SCREEN_KEYBOARD says, and it
             // stayed over the game all session. Text input only with a hardware keyboard there (one connected later types keys
             // but no characters until the next start).
-            if (!OperatingSystem.IsIOS() || SDL_HasKeyboard()) SDL_StartTextInput(r.Window);
+            // tvOS: never, text input is a full-screen keyboard there.
+            if (!OperatingSystem.IsTvOS() && (!OperatingSystem.IsIOS() || SDL_HasKeyboard())) SDL_StartTextInput(r.Window);
             // Mouse capture: InputStage decides (SetMouseCapture events), the window carries it out; a mode switch re-applies.
             // On the Core thread both halves run on the window thread, Core waiting: the capture, then the cursor read right
             // after it (a release puts the cursor back); the cursor of a tick is otherwise read before the tick is posted,
@@ -1310,7 +1316,7 @@ namespace HPEngine
             // Gamepad: Core polls it in its tick. On the Core thread the first poll is read on the window thread (Core waiting);
             // from then on the window thread reads the pad before posting each tick and Core gets that state (SDL updates
             // the pad only in the event pump, so it is the state the single-thread loop reads inside the tick).
-            UEInput.GamepadRead padRead = Script is not null ? Script.ReadPad : HPEngine.Input.TouchControls.Read;   // = SdlGamepad.Read without touch controls
+            UEInput.GamepadRead padRead = Script is not null ? Script.ReadPad : HPEngine.Input.TvRemote.Enabled ? HPEngine.Input.TvRemote.Read : HPEngine.Input.TouchControls.Read;   // = SdlGamepad.Read without touch controls
             bool padActive = false, padOk = false; UEInput.GamepadState padState = default;
             if (threaded)
                 input.Gamepad = (out UEInput.GamepadState s) =>
@@ -1504,6 +1510,7 @@ namespace HPEngine
                         while (SDL_PollEvent(&ev))
                         {
                             DisplayEvent((SDL_EventType)ev.type, r);
+                            if (!isolated && HPEngine.Input.TvRemote.Feed(ev)) continue;
                             if (!isolated) HPEngine.Input.TouchControls.Feed(ev);   // a finger lifted during the load is released
                             if (!isolated && !input.PumpLoadHold(ev, sink, audio.Focus)) running = false;
                         }
@@ -1625,6 +1632,7 @@ namespace HPEngine
                         DisplayEvent((SDL_EventType)e.type, r);
                         if (isolated) continue;   // judge/bench window: scripted input only
                         HPEngine.Input.TouchControls.Feed(e);
+                        if (HPEngine.Input.TvRemote.Feed(e)) continue;   // the Siri Remote is a pad, not keys (tvOS)
                         var type = (SDL_EventType)e.type;
                         if (type == SDL_EventType.SDL_EVENT_WINDOW_FOCUS_GAINED) Console.WriteLine("[Focus] gained");
                         if (!input.OnWindowEvent(e, sink, audio.Focus)) { running = false; break; }

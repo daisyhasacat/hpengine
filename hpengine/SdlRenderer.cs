@@ -80,7 +80,9 @@ namespace HPEngine
             if (window && !offscreenWindow)
             {
                 var flags = SDL_WindowFlags.SDL_WINDOW_RESIZABLE | SDL_WindowFlags.SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WindowFlags.SDL_WINDOW_HIDDEN;
-                if (OperatingSystem.IsIOS()) flags |= SDL_WindowFlags.SDL_WINDOW_FULLSCREEN;
+                if (OperatingSystem.IsIOS() || OperatingSystem.IsTvOS()) flags |= SDL_WindowFlags.SDL_WINDOW_FULLSCREEN;
+                // tvOS: 1920x1080, which the TV scales up; a 4K drawable with MSAA is four times the pixels (tvos/README.md).
+                if (OperatingSystem.IsTvOS() && Environment.GetEnvironmentVariable("HPENGINE_TVOS_4K") != "1") flags &= ~SDL_WindowFlags.SDL_WINDOW_HIGH_PIXEL_DENSITY;
                 Window = SDL_CreateWindow(UELocalization.ViewportCaption(), w, h, flags);
                 // Hidden until the startup mode is applied (HPEngineProgram shows it after OpenStartup): the first visible frame has the final size.
                 if (Window == null || !SDL_ClaimWindowForGPUDevice(_dev, Window)) return false;

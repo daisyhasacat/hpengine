@@ -322,6 +322,12 @@ namespace HP1.UEScript
         bool ControlsCapturing() => _controlsPad && _controlsPage is not null
             && UEInterpreter.ToBool(_controlsPage.GetProp("bPolling")) && UEInterpreter.ToBool(_controlsPage.GetProp("bWindowVisible"));
 
+        // NOT ORIGINAL (tvOS port sets it): in the game a d-pad direction without a binding of its own is also that left stick
+        // direction, so the d-pad walks, turns and flies. Not in a menu, where it moves the cursor.
+        public static bool DPadMoves;
+        uint DPadAsStick(string pov, int stickKey)
+            => TryGetDispatchBinding(pov, out string command) && !string.IsNullOrWhiteSpace(command) ? 0u : 1u << (stickKey - 1);
+
         // Before the joystick block: the virtual keys and the right stick, then the JoyInfo the ported block consumes.
         bool PollGamepad(UEInterpreter interp, UEObject console, UEObject pawn, out JoyInfo j)
         {
@@ -390,6 +396,13 @@ namespace HP1.UEScript
             if (stickY < 0f) joy |= 1u << (JoyStickDown - 1);
             if (stickX < 0f) joy |= 1u << (JoyStickLeft - 1);
             if (stickX > 0f) joy |= 1u << (JoyStickRight - 1);
+            if (DPadMoves && !menu)
+            {
+                if (Has(PadDPadUp)) joy |= DPadAsStick("JoyPovUp", JoyStickUp);
+                if (Has(PadDPadDown)) joy |= DPadAsStick("JoyPovDown", JoyStickDown);
+                if (Has(PadDPadLeft)) joy |= DPadAsStick("JoyPovLeft", JoyStickLeft);
+                if (Has(PadDPadRight)) joy |= DPadAsStick("JoyPovRight", JoyStickRight);
+            }
             j.Buttons = joy;
             j.X = j.Y = j.Z = j.R = j.U = j.V = 32768;
             j.Pov = Has(PadDPadUp) ? 0u : Has(PadDPadRight) ? 9000u : Has(PadDPadDown) ? 18000u : Has(PadDPadLeft) ? 27000u : 0xFFFFu;
